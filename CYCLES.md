@@ -675,3 +675,129 @@ functional requirements.
 Although successful tests cannot guarantee the absence
 of every possible defect, the additional coverage directly
 addresses the problems identified during this investigation.
+
+## Executive Summary
+
+This project investigated, corrected, and optimized
+an existing concurrent Rust job-processing service.
+
+The initial investigation identified three implementation
+defects and one scheduling inefficiency:
+
+- Incorrect receiver mutex scope.
+- Delayed budget reservation.
+- Premature manager termination.
+- Head-of-line blocking under FCFS scheduling.
+
+Each defect was addressed through incremental development
+cycles supported by testing, documentation, and Git commits.
+
+The scheduling policy was improved by implementing First Fit,
+allowing eligible jobs to execute when older waiting jobs
+cannot fit within available capacity.
+
+### Key Outcomes
+
+| Performance Indicator | Result |
+|---|---:|
+| Original makespan | 203.48 seconds |
+| Corrected FCFS makespan | 42.16 seconds |
+| First Fit makespan | 41.76 seconds |
+| Controlled Baseline makespan | 42.707 seconds |
+| Controlled Solution makespan | 37.473 seconds |
+| Controlled performance improvement | 12.26% |
+| Original active tests passed | 11/17 |
+| Final active tests passed | 25/25 |
+| Independent regression tests added | 8 |
+| Original test lines deleted | 0 |
+
+The final implementation successfully processes the
+client workload while maintaining the specified worker
+and budget constraints.
+
+All original client tests and the Baseline implementation
+were preserved. Changes were restricted to the authorized
+source files and the required CYCLES.md documentation.
+
+
+
+## Final Conclusion
+
+The project successfully addressed the reported concurrency,
+resource accounting, and termination defects while improving
+the scheduling efficiency of the job-processing service.
+
+### Correctness
+
+- Workers execute jobs concurrently.
+- Resources are reserved immediately upon dispatch.
+- Reserved worker slots do not exceed 8.
+- Reserved budget does not exceed 100 units.
+- Temporary arrival gaps do not terminate the manager.
+- Every submitted job completes exactly once.
+- Reserved resources are released after completion.
+
+### Performance
+
+The original implementation completed 1,000 jobs in
+203.48 seconds.
+
+After implementation corrections and scheduling optimization,
+an independently generated workload completed in 41.76
+seconds, representing an observed reduction of 79.48%.
+
+The controlled benchmark provided stronger evidence of
+scheduling improvement by comparing Baseline and First Fit
+using identical jobs and planned arrival times.
+
+Baseline completed the workload in 42.707 seconds, while
+First Fit completed it in 37.473 seconds.
+
+This represents a controlled improvement of 12.26%.
+
+### Final Testing
+
+- 25 active tests passed.
+- Zero active tests failed.
+- Eight independent regression tests were added.
+- The ignored performance benchmark was executed separately
+  and passed.
+- Rust formatting validation passed.
+
+### Repository Compliance
+
+A final Git audit confirmed that only the following files
+were added or modified:
+
+- CYCLES.md
+- src/solution.rs
+- src/tests.rs
+
+The test file contains 243 added lines and zero deleted
+lines, confirming that the original tests were preserved.
+
+### Limitations and Future Improvements
+
+The controlled benchmark represents one randomly generated
+workload. Repeated experiments would provide stronger
+statistical evidence of scheduling performance.
+
+First Fit may increase waiting times for expensive jobs
+when lower-cost jobs repeatedly bypass them.
+
+Future investigations could evaluate aging-based scheduling,
+alternative queue structures, and resource-packing strategies
+to improve fairness and performance.
+
+### Final Reflection
+
+This project demonstrated that successful compilation and
+workload completion alone do not establish correctness.
+
+Effective software engineering requires understanding client
+requirements, investigating implementation behavior, testing
+assumptions, measuring performance, and documenting changes.
+
+The final implementation satisfies the tested client
+requirements and demonstrates measurable scheduling
+improvement without modifying the protected client code.
