@@ -565,3 +565,113 @@ improvement while preserving the existing client tests.
 The next cycle will introduce independent regression tests
 to verify concurrency, resource reservation, termination,
 and capacity-aware scheduling behavior.
+
+## Cycle 7: Independent Regression Testing
+
+### Objective
+
+Expand test coverage to independently validate the
+concurrency, resource accounting, termination, and
+scheduling corrections implemented during earlier cycles.
+
+### Hypothesis
+
+Targeted regression tests will provide stronger evidence
+of correctness and help prevent previously identified
+defects from being reintroduced during future maintenance.
+
+### Implementation
+
+Added eight independent regression tests to src/tests.rs.
+
+All existing client tests and the Baseline implementation
+were retained without intentional functional changes.
+
+### Regression Test Results
+
+| Test | Purpose | Result |
+|---|---|---|
+| regression_workers_execute_concurrently | Verify overlapping execution | Passed |
+| regression_budget_reserved_at_dispatch | Verify immediate reservations | Passed |
+| regression_start_does_not_double_count_budget | Prevent duplicate reservations | Passed |
+| regression_manager_survives_arrival_gaps | Verify termination conditions | Passed |
+| regression_first_fit_bypasses_blocked_job | Verify capacity-aware scheduling | Passed |
+| regression_first_fit_preserves_eligible_order | Verify eligible job priority | Passed |
+| regression_first_fit_respects_capacity | Verify resource constraints | Passed |
+| regression_mixed_workload_completes_exactly_once | Verify job integrity | Passed |
+
+### Experiment 1: Independent Regression Tests
+
+Command:
+
+cargo test regression_
+
+Results:
+
+- Passed: 8
+- Failed: 0
+- Ignored: 0
+- Filtered out: 18
+- Execution time: 0.18 seconds
+
+### Experiment 2: Complete Test Suite
+
+Command:
+
+cargo test --all-targets
+
+Results:
+
+- Total registered tests: 26
+- Passed: 25
+- Failed: 0
+- Ignored: 1
+- Execution time: 0.87 seconds
+
+The ignored performance comparison test was separately
+executed successfully during Cycle 6.
+
+### Test Coverage Summary
+
+| Metric | Original | Final |
+|---|---:|---:|
+| Registered tests | 18 | 26 |
+| Active tests | 17 | 25 |
+| Passed | 11 | 25 |
+| Failed | 6 | 0 |
+| Active test success rate | 64.71% | 100% |
+| Independent regression tests added | 0 | 8 |
+
+### Analysis
+
+The concurrency regression test confirms that jobs
+execute during overlapping time intervals on different
+workers, rather than relying solely on reserved slot counts.
+
+The resource accounting tests verify that worker slots
+and budget are reserved at dispatch without being counted
+again when execution begins.
+
+The termination test verifies that temporary arrival gaps
+do not cause premature manager shutdown.
+
+The scheduling tests verify that eligible jobs can bypass
+blocked jobs without violating capacity constraints or
+losing waiting jobs.
+
+The mixed workload test confirms that every submitted
+job completes exactly once and that all reserved
+resources are released upon completion.
+
+### Reflection
+
+All independent regression tests passed, and the existing
+active client tests continue to pass.
+
+The expanded test suite provides stronger evidence that
+the corrected implementation satisfies the client's
+functional requirements.
+
+Although successful tests cannot guarantee the absence
+of every possible defect, the additional coverage directly
+addresses the problems identified during this investigation.

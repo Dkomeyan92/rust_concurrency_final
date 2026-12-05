@@ -309,3 +309,246 @@ fn compare_solution_with_baseline() {
         100.0 * (baseline - candidate) / baseline
     );
 }
+
+// ============================================================
+// Independent Regression Tests
+// Final Project: Cycles
+//
+// These tests validate the concurrency, resource accounting,
+// termination, and scheduling improvements made in solution.rs.
+// ============================================================
+
+// Verify that multiple workers execute jobs during overlapping
+// time intervals rather than processing every job sequentially.
+#[test]
+fn regression_workers_execute_concurrently() {
+    let mut workload = tasks(8, 10);
+
+    for task in &mut workload {
+        task.duration_ms = 150;
+    }
+
+    let result = run_tasks(workload, Duration::ZERO);
+
+    assert_eq!(result.counters.completed, 8);
+
+    let overlap = result.tasks.iter().any(|a| {
+        result
+            .tasks
+            .iter()
+            .any(|b| a.worker_id != b.worker_id && a.start < b.finish && b.start < a.finish)
+    });
+
+    assert!(overlap, "Workers must execute jobs concurrently");
+}
+
+// Verify that worker slots and budget are reserved immediately
+// when the manager dispatches a job.
+#[test]
+fn regression_budget_reserved_at_dispatch() {
+    let mut counters = Counters::default();
+    let task = tasks(1, 35).pop_front().unwrap();
+
+    Solution::on_dispatch(&mut counters, &task);
+
+    assert_eq!(counters.dispatched, 1);
+    assert_eq!(counters.workers_reserved, 1);
+    assert_eq!(counters.cpu_reserved, 35);
+    assert_eq!(counters.peak_workers, 1);
+    assert_eq!(counters.peak_cpu, 35);
+
+    let free = Solution::free_cap(&counters);
+
+    assert_eq!(free.slots, NUM_WORKERS - 1);
+    assert_eq!(free.budget, CPU_BUDGET - 35);
+}
+
+// Verify that starting a dispatched job does not reserve
+// its budget or worker slot a second time.
+#[test]
+fn regression_start_does_not_double_count_budget() {
+    let mut counters = Counters::default();
+    let task = tasks(1, 35).pop_front().unwrap();
+
+    Solution::on_dispatch(&mut counters, &task);
+    Solution::on_start(&mut counters, &task);
+
+    assert_eq!(counters.started, 1);
+    assert_eq!(counters.dispatched, 1);
+    assert_eq!(counters.workers_reserved, 1);
+    assert_eq!(counters.cpu_reserved, 35);
+    assert_eq!(counters.peak_cpu, 35);
+}
+
+// Verify that the manager remains active during quiet periods
+// and terminates only when arrivals close and the queue is empty.
+#[test]
+fn regression_manager_survives_arrival_gaps() {
+    let counters = Counters {
+        arrived: 1,
+        dispatched: 1,
+        started: 1,
+        completed: 1,
+        ..Counters::default()
+    };
+
+    assert!(!Solution::should_stop(&counters, true, false));
+    assert!(!Solution::should_stop(&counters, false, false));
+    assert!(!Solution::should_stop(&counters, false, true));
+    assert!(Solution::should_stop(&counters, true, true));
+}
+
+// Create a waiting job for direct scheduling policy tests.
+fn regression_waiting_job(id: u32, cost: u32) -> WaitingTask {
+    WaitingTask {
+        task: Task {
+            id,
+            kind: TaskKind::Io,
+            duration_ms: 20,
+            cpu_cost: cost,
+        },
+        arrived_at: Duration::ZERO,
+    }
+}
+
+// Verify that an eligible job can bypass an older job
+// that exceeds the available budget.
+#[test]
+fn regression_first_fit_bypasses_blocked_job() {
+    let mut policy = Solution::default();
+
+    policy.push(regression_waiting_job(1, 35));
+    policy.push(regression_waiting_job(2, 10));
+
+    let selected = policy
+        .pop(
+            Capacity {
+                slots: 1,
+                budget: 30,
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(selected.task.id, 2);
+    assert_eq!(policy.len(), 1);
+
+    // The blocked job must remain available for later dispatch.
+    let remaining = policy
+        .pop(
+            Capacity {
+                slots: 1,
+                budget: 35,
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(remaining.task.id, 1);
+    assert_eq!(policy.len(), 0);
+}
+
+// Verify that First Fit selects the oldest eligible job
+// and preserves the relative order of remaining jobs.
+#[test]
+fn regression_first_fit_preserves_eligible_order() {
+    let mut policy = Solution::default();
+
+    policy.push(regression_waiting_job(1, 35));
+    policy.push(regression_waiting_job(2, 10));
+    policy.push(regression_waiting_job(3, 10));
+
+    let free = Capacity {
+        slots: 1,
+        budget: 20,
+    };
+
+    let first = policy.pop(free, Duration::ZERO).unwrap();
+    assert_eq!(first.task.id, 2);
+
+    let second = policy.pop(free, Duration::ZERO).unwrap();
+    assert_eq!(second.task.id, 3);
+
+    assert_eq!(policy.len(), 1);
+}
+
+// Verify that insufficient worker capacity or budget
+// prevents dispatch without removing a waiting job.
+#[test]
+fn regression_first_fit_respects_capacity() {
+    let mut policy = Solution::default();
+
+    policy.push(regression_waiting_job(1, 35));
+
+    assert!(
+        policy
+            .pop(
+                Capacity {
+                    slots: 0,
+                    budget: 100,
+                },
+                Duration::ZERO,
+            )
+            .is_none()
+    );
+
+    assert!(
+        policy
+            .pop(
+                Capacity {
+                    slots: 1,
+                    budget: 30,
+                },
+                Duration::ZERO,
+            )
+            .is_none()
+    );
+
+    assert_eq!(policy.len(), 1);
+
+    let selected = policy
+        .pop(
+            Capacity {
+                slots: 1,
+                budget: 35,
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+
+    assert_eq!(selected.task.id, 1);
+    assert_eq!(policy.len(), 0);
+}
+
+// Verify that a mixed workload completes every job exactly once,
+// respects resource limits, and releases all reservations.
+#[test]
+fn regression_mixed_workload_completes_exactly_once() {
+    let mut workload = tasks(30, 10);
+
+    for task in &mut workload {
+        if task.id % 3 == 0 {
+            task.kind = TaskKind::Cpu;
+            task.cpu_cost = 35;
+        }
+    }
+
+    let result = run_tasks(workload, Duration::ZERO);
+
+    assert_eq!(result.counters.arrived, 30);
+    assert_eq!(result.counters.dispatched, 30);
+    assert_eq!(result.counters.started, 30);
+    assert_eq!(result.counters.completed, 30);
+
+    let mut ids: Vec<u32> = result.tasks.iter().map(|record| record.id).collect();
+
+    ids.sort_unstable();
+
+    assert_eq!(ids, (1..=30).collect::<Vec<u32>>());
+
+    assert!(result.counters.peak_workers <= NUM_WORKERS);
+    assert!(result.counters.peak_cpu <= CPU_BUDGET);
+
+    assert_eq!(result.counters.workers_reserved, 0);
+    assert_eq!(result.counters.cpu_reserved, 0);
+}
