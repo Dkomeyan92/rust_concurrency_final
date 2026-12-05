@@ -339,3 +339,157 @@ implementation before introducing scheduling improvements.
 
 Additional regression tests and performance comparisons
 will be conducted to validate the final implementation.
+
+
+## Cycle 5: Scheduling Performance Investigation
+
+### Objective
+
+Establish the performance of the corrected FCFS implementation
+before introducing changes to the scheduling algorithm.
+
+### Experiment
+
+Executed the full client workload after correcting worker
+concurrency, budget accounting, and premature termination.
+
+Command:
+
+cargo run --release
+
+### Results
+
+| Metric | Original FCFS | Corrected FCFS |
+|---|---:|---:|
+| Jobs completed | 1000 | 1000 |
+| Makespan (seconds) | 203.48 | 42.16 |
+| Average wait (ms) | 92296.40 | 11028.70 |
+| Average turnaround (ms) | 92495.45 | 11232.76 |
+| Peak reserved workers | 8/8 | 8/8 |
+| Peak reserved budget | 35/100 | 100/100 |
+| Final reserved workers | 0 | 0 |
+| Final reserved budget | 0 | 0 |
+| Throughput (jobs/makespan) | 4.91 | 23.72 |
+
+### Performance Improvements
+
+- Completion time reduction: 79.28%.
+- Average waiting time reduction: 88.05%.
+- Average turnaround reduction: 87.86%.
+- Processing speedup: 4.83 times.
+- Total execution time saved: 161.32 seconds.
+
+### Analysis
+
+The results indicate that the original implementation's
+concurrency defects were a significant performance bottleneck.
+
+Correcting the worker mutex scope allowed concurrent job
+execution, while accurate resource accounting improved
+enforcement of the scheduling constraints.
+
+All 1,000 jobs completed successfully, and all reserved
+resources were released upon completion.
+
+### Limitations
+
+The original and corrected workload runs were generated
+independently using random job durations, arrival times,
+and job classifications.
+
+Therefore, these results provide an observed performance
+comparison rather than a controlled scheduling experiment.
+
+A comparison against Baseline using identical workloads
+will be conducted after scheduling optimization.
+
+### Next Investigation
+
+The current FCFS policy still exhibits head-of-line blocking.
+
+An alternative scheduling policy will be investigated to
+determine whether selecting other eligible waiting jobs
+can improve resource utilization and reduce makespan.
+
+### Scheduling Optimization: First Fit
+
+#### Observation
+
+The corrected FCFS policy checks only the oldest waiting
+job. When that job cannot fit within available resources,
+subsequent eligible jobs are prevented from executing.
+
+This behavior creates head-of-line blocking.
+
+#### Hypothesis
+
+Selecting the oldest eligible job instead of strictly
+selecting the oldest waiting job may improve resource
+utilization and reduce overall completion time.
+
+#### Implementation
+
+Modified pop() in src/solution.rs to:
+
+- Search the waiting queue in arrival order.
+- Identify the first job that fits available capacity.
+- Remove and return only the selected job.
+- Preserve the order of remaining waiting jobs.
+- Return None when no eligible job exists.
+
+The existing VecDeque data structure was retained.
+
+#### Correctness Testing
+
+Command:
+
+cargo test --all-targets
+
+Results:
+
+- Passed: 17
+- Failed: 0
+- Ignored: 1
+- Test execution time: 0.52 seconds
+
+#### Performance Experiment
+
+Command:
+
+cargo run --release
+
+| Metric | Corrected FCFS | First Fit |
+|---|---:|---:|
+| Jobs completed | 1000 | 1000 |
+| Makespan (seconds) | 42.16 | 41.76 |
+| Average wait (ms) | 11028.70 | 11405.39 |
+| Average turnaround (ms) | 11232.76 | 11623.33 |
+| Peak reserved workers | 8/8 | 8/8 |
+| Peak reserved budget | 100/100 | 100/100 |
+| Final reserved workers | 0 | 0 |
+| Final reserved budget | 0 | 0 |
+| Throughput (jobs/makespan) | 23.72 | 23.95 |
+
+#### Reflection
+
+First Fit preserved all existing active test results
+and completed the full workload within the client's
+resource constraints.
+
+The observed makespan decreased by 0.95% compared
+with corrected FCFS and 79.48% compared with the
+original implementation.
+
+However, average waiting and turnaround times increased.
+
+Because the workloads were independently generated,
+these results do not conclusively establish the
+superiority of First Fit.
+
+First Fit also introduces the possibility of longer
+waiting times for expensive jobs when lower-cost jobs
+repeatedly bypass them.
+
+A controlled comparison against Baseline is required
+to determine whether the scheduling optimization
+provides a measurable performance advantage.

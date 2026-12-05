@@ -7,7 +7,7 @@ use crate::client::recording::{Counters, TaskRecord};
 use crate::client::workload::{NUM_WORKERS, Task};
 use crate::engine::Pool;
 
-// Store waiting jobs using a First-Come, First-Served (FCFS) queue.
+// Store waiting jobs in arrival order for capacity-aware scheduling.
 #[derive(Default)]
 pub(crate) struct Solution {
     q: VecDeque<WaitingTask>,
@@ -20,18 +20,16 @@ impl Policy for Solution {
         self.q.push_back(j);
     }
 
-    // Dispatch the oldest waiting job if sufficient resources are available.
-    fn pop(&mut self, f: Capacity, _t: Duration) -> Option<WaitingTask> {
-        if self.q.is_empty() {
-            return None;
-        }
+    // Select the oldest eligible job that fits available worker and budget capacity.
+    // Bypass blocked jobs to reduce idle resources and head-of-line blocking.
+    fn pop(&mut self, free: Capacity, _now: Duration) -> Option<WaitingTask> {
+        let position = self.q.iter().position(|job| free.fits(job));
 
-        if f.fits(&self.q[0]) {
-            return self.q.pop_front();
+        // Remove only the selected job, preserving the order of remaining jobs.
+        match position {
+            Some(index) => self.q.remove(index),
+            None => None,
         }
-
-        // Wait if the first job cannot fit within available capacity.
-        None
     }
 
     // Return the number of jobs awaiting dispatch.
