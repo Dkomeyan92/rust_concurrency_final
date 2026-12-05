@@ -43,42 +43,45 @@ impl Policy for Solution {
 // Manage resource reservations, worker execution, and termination.
 impl Solution {
     // Reserve a worker slot and update dispatch statistics.
-    pub(crate) fn on_dispatch(c: &mut Counters, _t: &Task) {
+    // Reserve worker capacity and budget immediately upon dispatch.
+    pub(crate) fn on_dispatch(c: &mut Counters, t: &Task) {
         c.workers_reserved += 1;
+        c.cpu_reserved += t.cpu_cost;
         c.dispatched += 1;
 
-        // Track the highest number of reserved worker slots.
+        // Track peak resource reservations for performance analysis.
         if c.workers_reserved > c.peak_workers {
             c.peak_workers = c.workers_reserved;
         }
-    }
 
-    // Record the start of a job and its budget usage.
-    pub(crate) fn on_start(c: &mut Counters, t: &Task) {
-        c.started += 1;
-        c.cpu_reserved += t.cpu_cost;
-
-        // Track the highest recorded budget reservation.
         if c.cpu_reserved > c.peak_cpu {
             c.peak_cpu = c.cpu_reserved;
         }
     }
 
-    // Calculate available worker slots and remaining budget.
+    // Record the start of a job and its budget usage.
+    // Record the start of a job without duplicating resource reservations.
+    // Worker capacity and budget are already reserved during dispatch.
+    pub(crate) fn on_start(c: &mut Counters, _t: &Task) {
+        c.started += 1;
+    }
+
+    // Calculate available worker slots and remaining scheduling budget.
+    // Resources remain reserved from dispatch until job completion.
     pub(crate) fn free_cap(c: &Counters) -> Capacity {
         Capacity {
             slots: NUM_WORKERS - c.workers_reserved,
-            budget: 100 - c.cpu_reserved.min(100),
+            budget: 100 - c.cpu_reserved,
         }
     }
 
     // Determine whether the manager should stop dispatching jobs.
-pub(crate) fn should_stop(c: &Counters, e: bool, z: bool) -> bool {
-    // Check whether all currently arrived jobs have completed.
-    let d = c.completed > 0 && c.completed == c.arrived;
+    pub(crate) fn should_stop(c: &Counters, e: bool, z: bool) -> bool {
+        // Check whether all currently arrived jobs have completed.
+        let d = c.completed > 0 && c.completed == c.arrived;
 
-    e && (z || d)
-}
+        e && (z || d)
+    }
 
     // Receive, execute, and record jobs assigned to a worker.
     pub(crate) fn run_worker(

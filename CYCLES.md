@@ -189,3 +189,80 @@ can be conducted.
 
 Additional testing is required to verify concurrent
 execution and measure its performance improvement.
+
+## Cycle 3: Budget Accounting
+
+### Observation
+
+The original implementation reserved budget when a worker
+started executing a job rather than when the manager
+dispatched it.
+
+This allowed multiple jobs to be dispatched without
+accounting for their combined resource requirements,
+potentially exceeding the client's budget of 100 units.
+
+### Hypothesis
+
+Reserving both worker capacity and budget at dispatch
+will prevent the manager from assigning jobs that exceed
+the available resources.
+
+### Implementation
+
+Modified three functions in src/solution.rs:
+
+- on_dispatch(): Reserve worker capacity and budget
+  immediately upon dispatch.
+- on_start(): Record job execution without duplicating
+  resource reservations.
+- free_cap(): Calculate available resources using actual
+  reservations without masking budget violations.
+
+Peak budget tracking was moved to on_dispatch() to
+accurately represent reserved resources.
+
+### Experiment
+
+cargo test --all-targets
+
+### Results
+
+| Metric | Cycle 1 | Cycle 2 | Cycle 3 |
+|---|---:|---:|---:|
+| Passed | 11 | 12 | 14 |
+| Failed | 6 | 5 | 3 |
+| Ignored | 1 | 1 | 1 |
+| Execution time | 2.02 s | 2.03 s | 0.58 s |
+
+The following previously failing tests now pass:
+
+- engine::tests::bad_policy
+- engine::tests::budget_wait
+- engine::tests::wake
+- tests::cpu_budget_limits_expensive_tasks
+
+### Remaining Failures
+
+- engine::tests::gap
+- tests::producer_follows_a_scheduled_arrival_time
+- tests::workers_accept_tasks_when_arrivals_are_slower_than_processing
+
+### Reflection
+
+The test results support the hypothesis that reserving
+resources at dispatch improves budget enforcement.
+
+The corrected resource lifecycle separates dispatch,
+execution, and completion responsibilities, improving
+correctness and maintainability.
+
+Three tests continue to fail, indicating that additional
+corrections are necessary.
+
+The next cycle will address premature termination during
+quiet arrival periods.
+
+The reduction in test execution time is recorded but
+does not establish an improvement in full-workload
+performance.
