@@ -493,3 +493,75 @@ repeatedly bypass them.
 A controlled comparison against Baseline is required
 to determine whether the scheduling optimization
 provides a measurable performance advantage.
+
+## Cycle 6: Controlled Performance Benchmark
+
+### Objective
+
+Determine whether the First Fit scheduling policy improves
+completion time compared with the client's Baseline policy
+using identical jobs and planned arrival times.
+
+### Hypothesis
+
+Allowing eligible jobs to bypass blocked jobs will reduce
+head-of-line blocking, improve resource utilization,
+and decrease overall job completion time.
+
+### Experiment
+
+Executed the comparison provided by the client:
+
+cargo test --release compare_solution_with_baseline -- --ignored --nocapture
+
+Both scheduling policies processed the same 1,000 jobs
+under the unchanged client resource constraints.
+
+### Results
+
+| Metric | Result |
+|---|---:|
+| Jobs per workload | 1000 |
+| Baseline makespan | 42.707 seconds |
+| Solution makespan | 37.473 seconds |
+| Time saved | 5.234 seconds |
+| Completion time reduction | 12.26% |
+| Processing speedup | 1.14 times |
+| Benchmark test | Passed |
+| Total experiment duration | 80.24 seconds |
+
+### Calculation
+
+Performance improvement:
+
+((42.707 - 37.473) / 42.707) * 100 = 12.26%
+
+### Analysis
+
+The controlled benchmark demonstrates that First Fit
+completed the identical workload faster than Baseline.
+
+Unlike the independently generated workloads in earlier
+cycles, this experiment provides a direct comparison
+between the two scheduling policies.
+
+The results support the hypothesis that reducing
+head-of-line blocking improves scheduling performance.
+
+### Limitations
+
+The benchmark represents one randomly generated workload.
+Additional controlled runs would strengthen the reliability
+of the performance conclusions.
+
+First Fit may also increase waiting times for expensive
+jobs when lower-cost jobs repeatedly bypass them.
+
+### Reflection
+
+The optimized solution demonstrates measurable performance
+improvement while preserving the existing client tests.
+
+The next cycle will introduce independent regression tests
+to verify concurrency, resource reservation, termination,
+and capacity-aware scheduling behavior.
