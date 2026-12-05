@@ -136,3 +136,56 @@ performance reference for subsequent development cycles.
 
 A separate comparison against the client's Baseline policy
 will be performed after correcting the implementation.
+
+
+## Cycle 2: Worker Concurrency
+
+### Observation
+
+The original implementation held the receiver mutex
+throughout job execution, preventing other workers
+from receiving jobs concurrently.
+
+### Hypothesis
+
+Releasing the receiver mutex before executing a job
+will allow multiple workers to process jobs concurrently.
+
+### Implementation
+
+Modified run_worker() in src/solution.rs.
+
+- Replaced the while-let loop with an explicit loop.
+- Restricted the mutex guard to the receive operation.
+- Released the mutex before executing the assigned job.
+- Improved source code comments for maintainability.
+- Preserved the remaining functional logic.
+
+### Experiment
+
+cargo test --all-targets
+
+### Results
+
+| Metric | Cycle 1 | Cycle 2 |
+|---|---:|---:|
+| Passed | 11 | 12 |
+| Failed | 6 | 5 |
+| Ignored | 1 | 1 |
+| Execution time | 2.02 s | 2.03 s |
+
+### Reflection
+
+The revised implementation removes the receiver lock
+from the job execution phase, allowing concurrent
+processing.
+
+The test suite now reports one additional passing test.
+However, five tests continue to fail.
+
+The remaining budget accounting and termination defects
+must be corrected before reliable performance comparisons
+can be conducted.
+
+Additional testing is required to verify concurrent
+execution and measure its performance improvement.
