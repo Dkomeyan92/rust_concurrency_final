@@ -75,12 +75,10 @@ impl Solution {
         }
     }
 
-    // Determine whether the manager should stop dispatching jobs.
-    pub(crate) fn should_stop(c: &Counters, e: bool, z: bool) -> bool {
-        // Check whether all currently arrived jobs have completed.
-        let d = c.completed > 0 && c.completed == c.arrived;
-
-        e && (z || d)
+    // Stop dispatching only after arrivals close and no jobs remain waiting.
+    // Temporary gaps between arrivals must not terminate the manager.
+    pub(crate) fn should_stop(_c: &Counters, queue_empty: bool, arrivals_closed: bool) -> bool {
+        queue_empty && arrivals_closed
     }
 
     // Receive, execute, and record jobs assigned to a worker.

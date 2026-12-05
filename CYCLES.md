@@ -266,3 +266,76 @@ quiet arrival periods.
 The reduction in test execution time is recorded but
 does not establish an improvement in full-workload
 performance.
+
+## Cycle 4: Premature Termination
+
+### Observation
+
+The original manager terminated when the waiting queue
+was empty and all currently arrived jobs had completed,
+even when the producer had additional jobs to submit.
+
+This behavior violated the client's requirement to
+continue operating during quiet arrival periods.
+
+### Hypothesis
+
+Restricting termination to an empty waiting queue and
+closed arrivals will prevent premature shutdown and
+allow all submitted jobs to be processed.
+
+### Implementation
+
+Modified should_stop() in src/solution.rs.
+
+- Removed the comparison between completed and arrived jobs.
+- Required both an empty waiting queue and closed arrivals.
+- Renamed Boolean parameters for readability.
+- Updated comments to explain the termination requirements.
+
+The revised termination condition is:
+
+queue_empty && arrivals_closed
+
+### Experiment
+
+cargo test --all-targets
+
+### Results
+
+| Metric | Cycle 1 | Cycle 2 | Cycle 3 | Cycle 4 |
+|---|---:|---:|---:|---:|
+| Passed | 11 | 12 | 14 | 17 |
+| Failed | 6 | 5 | 3 | 0 |
+| Ignored | 1 | 1 | 1 | 1 |
+| Execution time | 2.02 s | 2.03 s | 0.58 s | 0.45 s |
+
+The following previously failing tests now pass:
+
+- engine::tests::gap
+- tests::producer_follows_a_scheduled_arrival_time
+- tests::workers_accept_tasks_when_arrivals_are_slower_than_processing
+
+### Reflection
+
+The corrected termination condition allows the manager
+to remain operational during temporary arrival gaps.
+
+All 17 active tests now pass without modifying the
+original client tests or Baseline implementation.
+
+The three reported implementation defects have been
+addressed:
+
+1. Worker concurrency.
+2. Incorrect budget reservation.
+3. Premature manager termination.
+
+However, passing the existing tests does not establish
+optimal scheduling performance or complete test coverage.
+
+The next stage will measure the corrected FCFS
+implementation before introducing scheduling improvements.
+
+Additional regression tests and performance comparisons
+will be conducted to validate the final implementation.
